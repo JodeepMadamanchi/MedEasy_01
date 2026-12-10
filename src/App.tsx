@@ -1,9 +1,17 @@
+/**
+ * @module App
+ * Root MedEasy — ClarityLab workspace shell orchestrating 4-mode report input,
+ * Audience Mode (Patient/Caregiver), multilingual translation, longitudinal
+ * comparison, TTS with speed toggle, clinician export with PII redaction, and session wipe.
+ */
 import { CheckCircle2, FileSearch, Sparkles } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { type JSX, useCallback, useMemo, useState } from 'react';
 import { DoctorQuestionsCard } from './components/DoctorQuestionsCard.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { ExportAndPrivacyPanel } from './components/ExportAndPrivacyPanel.tsx';
 import { Header } from './components/Header.tsx';
 import { PrivacyControlModal } from './components/PrivacyControlModal.tsx';
-import { ReportComparisonSection } from './components/ReportComparisonModalOrSection.tsx';
+import { ReportComparisonSection } from './components/ReportComparisonSection.tsx';
 import { ReportInputSection } from './components/ReportInputSection.tsx';
 import { ResultsTable } from './components/ResultsTable.tsx';
 import { SafetyDisclaimerBanner } from './components/SafetyDisclaimerBanner.tsx';
@@ -11,15 +19,18 @@ import { SummaryCard } from './components/SummaryCard.tsx';
 import {
   getSampleCurrentReport,
   getSamplePreviousReport,
+  getSampleThyroidReport,
 } from './data/sampleReports.ts';
 import { useSpeechSynthesis } from './hooks/useSpeechSynthesis.ts';
 import {
   analyzeManualLabEntries,
+  analyzePastedLabText,
   analyzeReportFile,
   GeminiServiceError,
   translateParsedReport,
 } from './services/geminiService.ts';
 import type {
+  AudienceMode,
   ManualLabRow,
   ParsedHealthReport,
   PrivacyState,
@@ -28,11 +39,19 @@ import type {
 import { compareReports } from './utils/comparisonEngine.ts';
 import { downloadSummaryText, triggerPrintHandout } from './utils/exportUtils.ts';
 
-export default function App() {
+export default function App(): JSX.Element {
   const [language, setLanguage] = useState<SupportedLanguage>('English');
-  const [currentReport, setCurrentReport] = useState<ParsedHealthReport | null>(null);
+  const [audienceMode, setAudienceMode] = useState<AudienceMode>('patient');
+  const [redactPii, setRedactPii] = useState<boolean>(false);
+
+  const [currentReport, setCurrentReport] = useState<ParsedHealthReport | null>(() =>
+    getSampleCurrentReport('English', 'patient')
+  );
   const [previousReport, setPreviousReport] = useState<ParsedHealthReport | null>(null);
-  const [isSampleCurrent, setIsSampleCurrent] = useState<boolean>(false);
+  const [isSampleCurrent, setIsSampleCurrent] = useState<boolean>(true);
+  const [activeSampleKind, setActiveSampleKind] = useState<'current' | 'previous' | 'thyroid'>(
+    'current'
+  );
 
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [isTranslating, setIsTranslating] = useState<boolean>(false);
@@ -46,7 +65,7 @@ export default function App() {
 
   const [privacyState, setPrivacyState] = useState<PrivacyState>({
     transientOnly: true,
-    sessionActive: false,
+    sessionActive: true,
     lastClearedAt: null,
     hasUploadedFile: false,
     dataClearedNotice: false,
@@ -68,7 +87,14 @@ export default function App() {
       setErrorMessage(null);
 
       try {
-        const report = await analyzeReportFile(file, language);
+        const report = await analyzeReportFile(file, language, audienceMode);
+        if (!report.is_valid_medical_report) {
+          setErrorMessage(
+            report.validation_message ||
+              'No valid laboratory biomarkers were detected in the uploaded file.'
+          );
+          return;
+        }
         setCurrentReport(report);
         setIsSampleCurrent(false);
         setPrivacyState((prev) => ({
@@ -87,7 +113,41 @@ export default function App() {
         setIsAnalyzing(false);
       }
     },
-    [language, speech]
+    [audienceMode, language, speech]
+  );
+
+  const handleAnalyzePastedText = useCallback(
+    async (rawText: string, reportDate?: string) => {
+      speech.stop();
+      setIsAnalyzing(true);
+      setErrorMessage(null);
+
+      try {
+        const report = await analyzePastedLabText(
+          rawText,
+          language,
+          audienceMode,
+          reportDate
+        );
+        setCurrentReport(report);
+        setIsSampleCurrent(false);
+        setPrivacyState((prev) => ({
+          ...prev,
+          sessionActive: true,
+          hasUploadedFile: false,
+          dataClearedNotice: false,
+        }));
+      } catch (err: unknown) {
+        const message =
+          err instanceof GeminiServiceError || err instanceof Error
+            ? err.message
+            : 'Unable to parse the pasted laboratory text.';
+        setErrorMessage(message);
+      } finally {
+        setIsAnalyzing(false);
+      }
+    },
+    [audienceMode, language, speech]
   );
 
   const handleAnalyzeManual = useCallback(
@@ -97,7 +157,12 @@ export default function App() {
       setErrorMessage(null);
 
       try {
-        const report = await analyzeManualLabEntries(rows, language, reportDate);
+        const report = await analyzeManualLabEntries(
+          rows,
+          language,
+          reportDate,
+          audienceMode
+        );
         setCurrentReport(report);
         setIsSampleCurrent(false);
         setPrivacyState((prev) => ({
@@ -116,43 +181,84 @@ export default function App() {
         setIsAnalyzing(false);
       }
     },
-    [language, speech]
+    [audienceMode, language, speech]
   );
 
   const handleLoadSampleCurrent = useCallback(() => {
     speech.stop();
     setErrorMessage(null);
-    setCurrentReport(getSampleCurrentReport(language));
+    setCurrentReport(getSampleCurrentReport(language, audienceMode));
     setIsSampleCurrent(true);
+    setActiveSampleKind('current');
     setPrivacyState((prev) => ({
       ...prev,
       sessionActive: true,
       hasUploadedFile: false,
       dataClearedNotice: false,
     }));
-  }, [language, speech]);
+  }, [audienceMode, language, speech]);
 
   const handleLoadSamplePrevious = useCallback(() => {
     setPreviousError(null);
-    const samplePrev = getSamplePreviousReport(language);
+    const samplePrev = getSamplePreviousReport(language, audienceMode);
     setPreviousReport(samplePrev);
     if (!currentReport) {
-      setCurrentReport(getSampleCurrentReport(language));
+      setCurrentReport(getSampleCurrentReport(language, audienceMode));
       setIsSampleCurrent(true);
+      setActiveSampleKind('current');
     }
     setPrivacyState((prev) => ({
       ...prev,
       sessionActive: true,
       dataClearedNotice: false,
     }));
-  }, [currentReport, language]);
+  }, [audienceMode, currentReport, language]);
+
+  const handleLoadSampleThyroid = useCallback(() => {
+    speech.stop();
+    setErrorMessage(null);
+    setPreviousError(null);
+    setPreviousReport(null);
+    setCurrentReport(getSampleThyroidReport(language, audienceMode));
+    setIsSampleCurrent(true);
+    setActiveSampleKind('thyroid');
+    setPrivacyState((prev) => ({
+      ...prev,
+      sessionActive: true,
+      hasUploadedFile: false,
+      dataClearedNotice: false,
+    }));
+  }, [audienceMode, language, speech]);
+
+  const handleLoadSampleAndCompare = useCallback(() => {
+    speech.stop();
+    setErrorMessage(null);
+    setPreviousError(null);
+    setCurrentReport(getSampleCurrentReport(language, audienceMode));
+    setPreviousReport(getSamplePreviousReport(language, audienceMode));
+    setIsSampleCurrent(true);
+    setActiveSampleKind('current');
+    setPrivacyState((prev) => ({
+      ...prev,
+      sessionActive: true,
+      hasUploadedFile: false,
+      dataClearedNotice: false,
+    }));
+  }, [audienceMode, language, speech]);
 
   const handleUploadPreviousFile = useCallback(
     async (file: File) => {
       setIsLoadingPrevious(true);
       setPreviousError(null);
       try {
-        const parsedPrev = await analyzeReportFile(file, language);
+        const parsedPrev = await analyzeReportFile(file, language, audienceMode);
+        if (!parsedPrev.is_valid_medical_report) {
+          setPreviousError(
+            parsedPrev.validation_message ||
+              'No valid laboratory biomarkers were detected in the previous report file.'
+          );
+          return;
+        }
         setPreviousReport(parsedPrev);
         setPrivacyState((prev) => ({
           ...prev,
@@ -170,7 +276,37 @@ export default function App() {
         setIsLoadingPrevious(false);
       }
     },
-    [language]
+    [audienceMode, language]
+  );
+
+  const loadSampleByKind = useCallback(
+    (
+      kind: 'current' | 'previous' | 'thyroid',
+      lang: SupportedLanguage,
+      mode: AudienceMode
+    ) => {
+      if (kind === 'thyroid') {
+        return getSampleThyroidReport(lang, mode);
+      }
+      if (kind === 'previous') {
+        return getSamplePreviousReport(lang, mode);
+      }
+      return getSampleCurrentReport(lang, mode);
+    },
+    []
+  );
+
+  const handleAudienceModeChange = useCallback(
+    (nextMode: AudienceMode) => {
+      speech.stop();
+      setAudienceMode(nextMode);
+      if (currentReport && isSampleCurrent) {
+        setCurrentReport(loadSampleByKind(activeSampleKind, language, nextMode));
+      } else if (currentReport) {
+        setCurrentReport({ ...currentReport, audience_mode: nextMode });
+      }
+    },
+    [activeSampleKind, currentReport, isSampleCurrent, language, loadSampleByKind, speech]
   );
 
   const handleLanguageChange = useCallback(
@@ -183,14 +319,18 @@ export default function App() {
       }
 
       if (isSampleCurrent) {
-        setCurrentReport(getSampleCurrentReport(nextLanguage));
+        setCurrentReport(loadSampleByKind(activeSampleKind, nextLanguage, audienceMode));
         return;
       }
 
       setIsTranslating(true);
       setErrorMessage(null);
       try {
-        const translated = await translateParsedReport(currentReport, nextLanguage);
+        const translated = await translateParsedReport(
+          currentReport,
+          nextLanguage,
+          audienceMode
+        );
         setCurrentReport(translated);
       } catch (err: unknown) {
         const message =
@@ -202,7 +342,14 @@ export default function App() {
         setIsTranslating(false);
       }
     },
-    [currentReport, isSampleCurrent, speech]
+    [
+      activeSampleKind,
+      audienceMode,
+      currentReport,
+      isSampleCurrent,
+      loadSampleByKind,
+      speech,
+    ]
   );
 
   const handleClearAllData = useCallback(() => {
@@ -237,70 +384,92 @@ export default function App() {
     if (speech.isSpeaking) {
       speech.pauseOrResume();
     } else {
-      speech.speak(currentReport.concise_summary, language);
+      const textToRead =
+        audienceMode === 'caregiver' && currentReport.caregiver_summary
+          ? currentReport.caregiver_summary
+          : currentReport.concise_summary;
+      speech.speak(textToRead, language);
     }
-  }, [currentReport, language, speech]);
+  }, [audienceMode, currentReport, language, speech]);
 
   const hasActiveData = Boolean(currentReport || previousReport || errorMessage);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
+    <div className="flex min-h-screen flex-col bg-[#F4F7FB] text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none"
+      >
+        Skip to main content
+      </a>
+
       <Header
         language={language}
         onLanguageChange={(lang) => void handleLanguageChange(lang)}
+        audienceMode={audienceMode}
+        onAudienceModeChange={handleAudienceModeChange}
         onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
         onClearAllData={handleClearAllData}
         hasActiveData={hasActiveData}
         isTranslating={isTranslating}
       />
 
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 sm:px-6 sm:py-8">
-        {privacyState.dataClearedNotice && (
-          <div
-            role="status"
-            className="no-print flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-          >
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-              <span>
-                All session data, uploaded file references, and browser storage have been permanently deleted.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() =>
-                setPrivacyState((prev) => ({ ...prev, dataClearedNotice: false }))
-              }
-              className="text-xs font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-950"
+      <ErrorBoundary sectionName="Laboratory Report Workspace" onReset={handleClearAllData}>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-6xl flex-1 space-y-6 px-4 py-6 focus:outline-none sm:px-6 sm:py-8"
+        >
+        <div aria-live="polite" className="no-print">
+          {privacyState.dataClearedNotice && (
+            <div
+              role="status"
+              className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
             >
-              Dismiss
-            </button>
-          </div>
-        )}
+              <div className="flex items-center gap-2.5">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                <span>
+                  All session data, uploaded file references, and browser storage have been permanently deleted.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setPrivacyState((prev) => ({ ...prev, dataClearedNotice: false }))
+                }
+                className="text-xs font-semibold text-emerald-800 underline underline-offset-2 hover:text-emerald-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+        </div>
 
         <SafetyDisclaimerBanner
           onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
         />
 
         <ReportInputSection
+          key={resetSignal}
           onAnalyzeFile={handleAnalyzeFile}
+          onAnalyzePastedText={handleAnalyzePastedText}
           onAnalyzeManual={handleAnalyzeManual}
           onLoadSampleCurrent={handleLoadSampleCurrent}
           onLoadSamplePrevious={handleLoadSamplePrevious}
+          onLoadSampleThyroid={handleLoadSampleThyroid}
+          onLoadSampleAndCompare={handleLoadSampleAndCompare}
           isAnalyzing={isAnalyzing}
           errorMessage={errorMessage}
           onClearError={() => setErrorMessage(null)}
-          resetSignal={resetSignal}
           hasCurrentReport={Boolean(currentReport)}
-          hasPreviousReport={Boolean(previousReport)}
         />
 
         {isAnalyzing && !currentReport && (
           <section
             aria-label="Analyzing laboratory report"
-            className="rounded-xl border border-slate-200 bg-white p-6 space-y-4"
+            className="space-y-4 rounded-xl border border-slate-200 bg-white p-6"
           >
-            <div className="flex items-center gap-2.5 text-sm font-semibold text-teal-800">
+            <div className="flex items-center gap-2.5 text-sm font-semibold text-blue-800">
               <Sparkles className="h-4 w-4 animate-spin" aria-hidden="true" />
               <span>Extracting biomarkers and preparing plain-language explanations...</span>
             </div>
@@ -315,16 +484,16 @@ export default function App() {
         {!currentReport && !isAnalyzing ? (
           <section
             aria-label="Report preview placeholder"
-            className="no-print rounded-xl border border-dashed border-slate-300 bg-white/80 px-6 py-12 text-center"
+            className="no-print rounded-xl border border-dashed border-slate-300 bg-white/90 px-6 py-12 text-center"
           >
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-teal-700">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-blue-700">
               <FileSearch className="h-5 w-5" aria-hidden="true" />
             </div>
             <h2 className="mt-4 font-display text-lg font-bold text-slate-900">
               Your Plain-Language Report Will Appear Here
             </h2>
             <p className="mx-auto mt-1.5 max-w-xl text-sm leading-relaxed text-slate-600">
-              Once you upload a laboratory PDF or image, enter values manually, or load a sample panel above, ClarityLab will display an audio-ready summary, a searchable biomarker breakdown, doctor visit questions, and multi-report trend comparisons.
+              Once you upload a laboratory PDF or image, paste lab portal text, enter values manually, or load a sample panel above, MedEasy will display an audio-ready summary, a searchable biomarker breakdown with glossary definitions, doctor visit questions, and multi-report trend comparisons.
             </p>
           </section>
         ) : null}
@@ -333,53 +502,78 @@ export default function App() {
           <div className="space-y-6">
             <SummaryCard
               report={currentReport}
+              audienceMode={audienceMode}
               isTranslating={isTranslating}
               speechSupported={speech.isSupported}
               isSpeaking={speech.isSpeaking}
               isPaused={speech.isPaused}
+              speechRate={speech.speechRate}
+              onSpeechRateChange={speech.setSpeechRate}
               onToggleListen={handleToggleListen}
               onStopSpeech={speech.stop}
               onDownloadText={() =>
-                downloadSummaryText(
-                  currentReport,
+                downloadSummaryText(currentReport, {
                   comparisons,
-                  previousReport?.report_date
-                )
+                  previousDate: previousReport?.report_date,
+                  redactPii,
+                })
               }
               onPrintHandout={triggerPrintHandout}
             />
 
-            <ResultsTable tests={currentReport.tests} />
+            <ResultsTable
+              tests={currentReport.tests}
+              onLoadSampleCurrent={handleLoadSampleCurrent}
+            />
 
-            <ReportComparisonSection
-              currentReport={currentReport}
-              previousReport={previousReport}
-              onLoadSamplePrevious={handleLoadSamplePrevious}
-              onUploadPreviousFile={handleUploadPreviousFile}
-              onClearPrevious={() => {
+            <ErrorBoundary
+              sectionName="Report Comparison"
+              onReset={() => {
                 setPreviousReport(null);
                 setPreviousError(null);
               }}
-              isLoadingPrevious={isLoadingPrevious}
-              previousError={previousError}
-            />
+            >
+              <ReportComparisonSection
+                currentReport={currentReport}
+                previousReport={previousReport}
+                onLoadSamplePrevious={handleLoadSamplePrevious}
+                onUploadPreviousFile={handleUploadPreviousFile}
+                onClearPrevious={() => {
+                  setPreviousReport(null);
+                  setPreviousError(null);
+                }}
+                isLoadingPrevious={isLoadingPrevious}
+                previousError={previousError}
+              />
+            </ErrorBoundary>
 
             <DoctorQuestionsCard questions={currentReport.doctor_questions} />
+
+            <ExportAndPrivacyPanel
+              report={currentReport}
+              comparisons={comparisons}
+              previousDate={previousReport?.report_date}
+              redactPii={redactPii}
+              onToggleRedactPii={setRedactPii}
+              onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
+              onClearAllData={handleClearAllData}
+            />
           </div>
         )}
-      </main>
+        </main>
+      </ErrorBoundary>
 
       <footer className="no-print border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-slate-500 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 text-xs text-slate-600 sm:px-6">
           <p>
-            ClarityLab · Educational health literacy aid · Not a substitute for professional medical diagnosis or care.
+            MedEasy — ClarityLab · Educational health literacy aid · Not a substitute for professional medical diagnosis or care.
           </p>
           <button
             type="button"
             onClick={() => setIsPrivacyModalOpen(true)}
-            className="font-medium text-teal-700 underline underline-offset-2 hover:text-teal-800"
+            className="font-medium text-blue-700 underline underline-offset-2 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
-            Session Privacy & Data Deletion
+            Session Privacy &amp; Data Deletion
           </button>
         </div>
       </footer>

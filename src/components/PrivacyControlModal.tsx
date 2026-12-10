@@ -1,5 +1,10 @@
+/**
+ * @module components/PrivacyControlModal
+ * Accessible modal explaining transient in-session processing and providing
+ * one-click permanent session data and browser storage deletion.
+ */
 import { CheckCircle2, Lock, ServerOff, ShieldCheck, Trash2, X } from 'lucide-react';
-import { useEffect } from 'react';
+import { type JSX, useEffect } from 'react';
 import { PRIVACY_POLICY_NOTICE } from '../constants/safety.ts';
 import type { PrivacyState } from '../types/report.ts';
 
@@ -15,12 +20,12 @@ export function PrivacyControlModal({
   onClose,
   onPermanentDelete,
   privacyState,
-}: PrivacyControlModalProps) {
+}: PrivacyControlModalProps): JSX.Element | null {
   useEffect(() => {
     if (!isOpen) {
       return;
     }
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         onClose();
       }
@@ -47,7 +52,7 @@ export function PrivacyControlModal({
       >
         <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-700">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-700">
               <Lock className="h-4 w-4" aria-hidden="true" />
             </div>
             <div>
@@ -55,10 +60,10 @@ export function PrivacyControlModal({
                 id="privacy-modal-title"
                 className="font-display text-lg font-bold text-slate-900"
               >
-                Privacy & Session Controls
+                Privacy &amp; Data Handling Controls
               </h2>
-              <p className="text-xs text-slate-500">
-                How ClarityLab handles your laboratory documents
+              <p className="text-xs text-slate-600">
+                How MedEasy handles your laboratory documents
               </p>
             </div>
           </div>
@@ -67,7 +72,7 @@ export function PrivacyControlModal({
             type="button"
             onClick={onClose}
             aria-label="Close privacy controls"
-            className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -78,16 +83,16 @@ export function PrivacyControlModal({
 
           <ul className="space-y-2.5 text-xs text-slate-600">
             <li className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-              <ServerOff className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+              <ServerOff className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
               <span>
                 <strong className="font-semibold text-slate-900">
                   Zero Server Database Storage:
                 </strong>{' '}
-                Uploaded PDFs, images, and manual entries are transmitted solely for immediate single-request interpretation and are never written to a database or user profile.
+                Uploaded PDFs, images, pasted lab text, and manual entries are transmitted solely for immediate single-request interpretation and are never written to a database or user profile.
               </span>
             </li>
             <li className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-teal-700" aria-hidden="true" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" aria-hidden="true" />
               <span>
                 <strong className="font-semibold text-slate-900">
                   In-Memory Browser State Only:
@@ -110,7 +115,7 @@ export function PrivacyControlModal({
           )}
 
           {privacyState.lastClearedAt && (
-            <p className="text-xs font-mono text-slate-500">
+            <p className="text-xs font-mono text-slate-600">
               Last cleared: {new Date(privacyState.lastClearedAt).toLocaleTimeString()}
             </p>
           )}
@@ -120,7 +125,7 @@ export function PrivacyControlModal({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
           >
             Close
           </button>

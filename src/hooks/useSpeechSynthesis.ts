@@ -1,12 +1,22 @@
+/**
+ * @module hooks/useSpeechSynthesis
+ * Custom React hook wrapping the browser Web Speech API with language-aware
+ * voice selection, speech-rate control (0.85x clear/slow vs 1.0x normal),
+ * play/pause/stop controls, and unmount cleanup.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { LANGUAGE_BCP47_MAP } from '../constants/safety.ts';
 import type { SupportedLanguage } from '../types/report.ts';
+
+export type SpeechRateOption = 0.85 | 1.0;
 
 interface SpeechSynthesisState {
   isSupported: boolean;
   isSpeaking: boolean;
   isPaused: boolean;
   voicesLoaded: boolean;
+  speechRate: SpeechRateOption;
+  setSpeechRate: (rate: SpeechRateOption) => void;
   speak: (text: string, language: SupportedLanguage) => void;
   pauseOrResume: () => void;
   stop: () => void;
@@ -21,6 +31,7 @@ export function useSpeechSynthesis(): SpeechSynthesisState {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [voicesLoaded, setVoicesLoaded] = useState(false);
+  const [speechRate, setSpeechRate] = useState<SpeechRateOption>(1.0);
   const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
 
   useEffect(() => {
@@ -28,7 +39,7 @@ export function useSpeechSynthesis(): SpeechSynthesisState {
       return;
     }
 
-    const loadVoices = () => {
+    const loadVoices = (): void => {
       const available = window.speechSynthesis.getVoices();
       voicesRef.current = available;
       if (available.length > 0) {
@@ -65,7 +76,7 @@ export function useSpeechSynthesis(): SpeechSynthesisState {
       const utterance = new window.SpeechSynthesisUtterance(text);
       const bcp47 = LANGUAGE_BCP47_MAP[language] ?? 'en-US';
       utterance.lang = bcp47;
-      utterance.rate = 0.96;
+      utterance.rate = speechRate;
 
       const voices =
         voicesRef.current.length > 0
@@ -98,7 +109,7 @@ export function useSpeechSynthesis(): SpeechSynthesisState {
       setIsPaused(false);
       window.speechSynthesis.speak(utterance);
     },
-    [isSupported]
+    [isSupported, speechRate]
   );
 
   const pauseOrResume = useCallback(() => {
@@ -119,6 +130,8 @@ export function useSpeechSynthesis(): SpeechSynthesisState {
     isSpeaking,
     isPaused,
     voicesLoaded,
+    speechRate,
+    setSpeechRate,
     speak,
     pauseOrResume,
     stop,

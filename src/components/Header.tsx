@@ -1,10 +1,19 @@
-import { Globe, Lock, ShieldAlert, Trash2 } from 'lucide-react';
+/**
+ * @module components/Header
+ * Persistent MedEasy clinical header featuring brand mark, safety indicator,
+ * Patient/Caregiver audience toggle, 6-language selector, privacy modal trigger,
+ * and prominent one-click session data deletion button.
+ */
+import { Globe, Lock, ShieldAlert, Trash2, User, Users } from 'lucide-react';
+import type { JSX } from 'react';
 import { SUPPORTED_LANGUAGES } from '../constants/safety.ts';
-import type { SupportedLanguage } from '../types/report.ts';
+import type { AudienceMode, SupportedLanguage } from '../types/report.ts';
 
 interface HeaderProps {
   language: SupportedLanguage;
   onLanguageChange: (language: SupportedLanguage) => void;
+  audienceMode: AudienceMode;
+  onAudienceModeChange: (mode: AudienceMode) => void;
   onOpenPrivacyModal: () => void;
   onClearAllData: () => void;
   hasActiveData: boolean;
@@ -14,31 +23,38 @@ interface HeaderProps {
 export function Header({
   language,
   onLanguageChange,
+  audienceMode,
+  onAudienceModeChange,
   onOpenPrivacyModal,
   onClearAllData,
   hasActiveData,
   isTranslating,
-}: HeaderProps) {
+}: HeaderProps): JSX.Element {
   return (
     <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
-        <div className="flex items-center gap-4 min-w-0">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div className="flex items-center gap-2.5 shrink-0">
             <span
               aria-hidden="true"
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal-700 text-sm font-bold text-white"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-700 text-xs font-bold tracking-tight text-white shadow-xs"
             >
-              CL
+              ME
             </span>
-            <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
-              ClarityLab
-            </span>
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-display text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
+                MedEasy
+              </span>
+              <span className="hidden text-xs font-medium text-slate-600 sm:inline whitespace-nowrap">
+                ClarityLab
+              </span>
+            </div>
           </div>
 
-          <span className="hidden h-4 w-px bg-slate-200 md:inline-block" aria-hidden="true" />
+          <span className="hidden h-4 w-px bg-slate-200 lg:inline-block" aria-hidden="true" />
 
           <div
-            className="hidden items-center gap-1.5 text-xs font-medium text-amber-800 md:flex whitespace-nowrap"
+            className="hidden items-center gap-1.5 text-xs font-medium text-amber-800 lg:flex whitespace-nowrap"
             title="Educational tool only — not medical advice"
           >
             <ShieldAlert className="h-3.5 w-3.5 text-amber-700 shrink-0" aria-hidden="true" />
@@ -46,21 +62,54 @@ export function Header({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+          <div
+            role="group"
+            aria-label="Reading perspective"
+            className="inline-flex h-10 items-center rounded-lg border border-slate-200 bg-slate-50 p-1"
+          >
+            <button
+              type="button"
+              aria-pressed={audienceMode === 'patient'}
+              onClick={() => onAudienceModeChange('patient')}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 whitespace-nowrap ${
+                audienceMode === 'patient'
+                  ? 'bg-white text-blue-800 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <User className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Patient View</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={audienceMode === 'caregiver'}
+              onClick={() => onAudienceModeChange('caregiver')}
+              className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 whitespace-nowrap ${
+                audienceMode === 'caregiver'
+                  ? 'bg-white text-blue-800 shadow-xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Caregiver View</span>
+            </button>
+          </div>
+
           <div className="relative flex items-center">
-            <label htmlFor="clarity-language-select" className="sr-only">
+            <label htmlFor="medeasy-language-select" className="sr-only">
               Report explanation language
             </label>
             <Globe
-              className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500"
+              className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-600"
               aria-hidden="true"
             />
             <select
-              id="clarity-language-select"
+              id="medeasy-language-select"
               value={language}
               disabled={isTranslating}
               onChange={(e) => onLanguageChange(e.target.value as SupportedLanguage)}
-              className="h-10 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-7 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-600/20 disabled:opacity-60"
+              className="h-10 rounded-lg border border-slate-200 bg-slate-50 pl-8 pr-7 text-xs font-medium text-slate-800 transition-colors hover:border-slate-300 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/20 disabled:opacity-60"
             >
               {SUPPORTED_LANGUAGES.map((lang) => (
                 <option key={lang} value={lang}>
@@ -73,10 +122,11 @@ export function Header({
           <button
             type="button"
             onClick={onOpenPrivacyModal}
-            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap shrink-0"
+            className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 whitespace-nowrap shrink-0"
           >
-            <Lock className="h-3.5 w-3.5 text-teal-700" aria-hidden="true" />
-            <span className="hidden sm:inline">Privacy</span>
+            <Lock className="h-3.5 w-3.5 text-blue-700" aria-hidden="true" />
+            <span className="hidden sm:inline">Privacy &amp; Data Handling</span>
+            <span className="sm:hidden">Privacy</span>
           </button>
 
           <button
@@ -89,7 +139,7 @@ export function Header({
             }`}
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Clear & Delete All Data</span>
+            <span>Clear &amp; Delete All Data</span>
           </button>
         </div>
       </div>

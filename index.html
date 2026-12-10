@@ -3,15 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ClarityLab — Understand Your Health Report</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com;"
+    />
+    <title>MedEasy — Understand Your Health Report</title>
     <meta
       name="description"
-      content="Patient-friendly, privacy-first laboratory report interpreter that translates complex lab values into clear plain-language summaries, biomarker tables, and doctor visit questions."
+      content="MedEasy — Patient-friendly, privacy-first laboratory report interpreter that translates complex lab values into clear plain-language summaries, visual gauges, and doctor visit questions."
     />
-    <meta property="og:title" content="ClarityLab — Understand Your Health Report" />
+    <meta property="og:title" content="MedEasy — Understand Your Health Report" />
     <meta
       property="og:description"
-      content="Patient-friendly, privacy-first laboratory report interpreter that translates complex lab values into clear plain-language summaries, biomarker tables, and doctor visit questions."
+      content="MedEasy — Patient-friendly, privacy-first laboratory report interpreter that translates complex lab values into clear plain-language summaries, visual gauges, and doctor visit questions."
     />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -22,9 +26,8 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-teal-100 selection:text-teal-900">
+  <body class="bg-[#F4F7FB] text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

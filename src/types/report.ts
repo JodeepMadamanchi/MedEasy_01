@@ -1,9 +1,24 @@
+/**
+ * @module types/report
+ * Strict TypeScript domain models and discriminated unions for MedEasy — ClarityLab
+ * health reports, biomarkers, longitudinal comparisons, audience modes, and session state.
+ */
 export type BiomarkerStatus =
   | 'Within Range'
   | 'Above Range'
   | 'Below Range'
   | 'Borderline'
   | 'Unspecified';
+
+export type AudienceMode = 'patient' | 'caregiver';
+
+export type SupportedLanguage =
+  | 'English'
+  | 'Hindi'
+  | 'Telugu'
+  | 'Kannada'
+  | 'Tamil'
+  | 'Spanish';
 
 export interface BiomarkerItem {
   test_name: string;
@@ -20,10 +35,12 @@ export interface ParsedHealthReport {
   validation_message: string;
   report_date: string;
   concise_summary: string;
+  caregiver_summary?: string;
   tests: BiomarkerItem[];
   doctor_questions: string[];
   source_label?: string;
   language?: SupportedLanguage;
+  audience_mode?: AudienceMode;
 }
 
 export type ComparisonTrend =
@@ -47,13 +64,6 @@ export interface ComparisonItem {
   percent_change: number | null;
   trend: ComparisonTrend;
 }
-
-export type SupportedLanguage =
-  | 'English'
-  | 'Hindi'
-  | 'Telugu'
-  | 'Kannada'
-  | 'Spanish';
 
 export interface PrivacyState {
   transientOnly: boolean;
@@ -82,3 +92,7 @@ export interface ReportAnalysisError {
     | 'MODEL_ERROR';
   message: string;
 }
+
+export type AnalysisResult =
+  | { ok: true; report: ParsedHealthReport }
+  | { ok: false; error: ReportAnalysisError };

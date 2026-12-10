@@ -1,3 +1,8 @@
+/**
+ * @module utils/comparisonEngine
+ * Pure deterministic comparison engine matching biomarkers across dated reports
+ * by normalized test name and unit to compute deltas and directional trends.
+ */
 import type {
   BiomarkerItem,
   BiomarkerStatus,
@@ -18,10 +23,6 @@ function normalizeUnit(unit: string): string {
   return unit.toLowerCase().replace(/\s+/g, '').trim();
 }
 
-function isWithinRange(status: BiomarkerStatus): boolean {
-  return status === 'Within Range';
-}
-
 function isOutOfRange(status: BiomarkerStatus): boolean {
   return status === 'Above Range' || status === 'Below Range' || status === 'Borderline';
 }
@@ -31,82 +32,99 @@ function classifyTrend(
   curr: BiomarkerItem,
   delta: number | null
 ): ComparisonTrend {
-  // Status transition takes clinical priority when clear
-  if (isOutOfRange(prev.status) && isWithinRange(curr.status)) {
+  if (isOutOfRange(prev.status) && curr.status === 'Within Range') {
     return 'Improved';
   }
-  if (isWithinRange(prev.status) && isOutOfRange(curr.status)) {
+  if (prev.status === 'Within Range' && isOutOfRange(curr.status)) {
     return 'Moved Out of Range';
   }
-
   if (delta === null || Math.abs(delta) < 1e-6) {
-    if (prev.result.trim().toLowerCase() === curr.result.trim().toLowerCase()) {
-      return 'Unchanged';
-    }
     return 'Unchanged';
   }
-
   return delta > 0 ? 'Increased' : 'Decreased';
 }
 
+function indexPreviousTestsByName(
+  tests: BiomarkerItem[]
+): Map<string, BiomarkerItem[]> {
+  const map = new Map<string, BiomarkerItem[]>();
+  for (const prevTest of tests) {
+    const key = normalizeTestName(prevTest.test_name);
+    const list = map.get(key) ?? [];
+    list.push(prevTest);
+    map.set(key, list);
+  }
+  return map;
+}
+
+function findCompatibleUnitMatch(
+  currTest: BiomarkerItem,
+  candidates: BiomarkerItem[] | undefined
+): BiomarkerItem | undefined {
+  if (!candidates || candidates.length === 0) {
+    return undefined;
+  }
+  const currUnitNorm = normalizeUnit(currTest.unit);
+  return candidates.find((candidate) => {
+    const prevUnitNorm = normalizeUnit(candidate.unit);
+    return (
+      prevUnitNorm === currUnitNorm ||
+      prevUnitNorm === '—' ||
+      currUnitNorm === '—' ||
+      prevUnitNorm === '' ||
+      currUnitNorm === ''
+    );
+  });
+}
+
+function computeDeltaAndPercent(
+  currNumeric: number | null,
+  prevNumeric: number | null
+): { delta: number | null; percentChange: number | null } {
+  if (
+    currNumeric === null ||
+    prevNumeric === null ||
+    !Number.isFinite(currNumeric) ||
+    !Number.isFinite(prevNumeric)
+  ) {
+    return { delta: null, percentChange: null };
+  }
+
+  const rawDelta = Number((currNumeric - prevNumeric).toFixed(2));
+  const delta = Number.isFinite(rawDelta) ? rawDelta : null;
+  let percentChange: number | null = null;
+
+  if (Math.abs(prevNumeric) > 1e-6) {
+    const rawPct = Number(
+      (((currNumeric - prevNumeric) / Math.abs(prevNumeric)) * 100).toFixed(1)
+    );
+    percentChange = Number.isFinite(rawPct) ? rawPct : null;
+  }
+
+  return { delta, percentChange };
+}
+
+/**
+ * Matches biomarkers across two dated health reports by normalized name and compatible unit.
+ */
 export function compareReports(
   current: ParsedHealthReport,
   previous: ParsedHealthReport
 ): ComparisonItem[] {
-  const previousMap = new Map<string, BiomarkerItem[]>();
-
-  for (const prevTest of previous.tests) {
-    const key = normalizeTestName(prevTest.test_name);
-    const list = previousMap.get(key) ?? [];
-    list.push(prevTest);
-    previousMap.set(key, list);
-  }
-
+  const previousMap = indexPreviousTestsByName(previous.tests);
   const comparisons: ComparisonItem[] = [];
 
   for (const currTest of current.tests) {
-    const key = normalizeTestName(currTest.test_name);
-    const candidates = previousMap.get(key);
-    if (!candidates || candidates.length === 0) {
-      continue;
-    }
-
-    const currUnitNorm = normalizeUnit(currTest.unit);
-    const matchedPrev = candidates.find((c) => {
-      const prevUnitNorm = normalizeUnit(c.unit);
-      return (
-        prevUnitNorm === currUnitNorm ||
-        prevUnitNorm === '—' ||
-        currUnitNorm === '—' ||
-        prevUnitNorm === '' ||
-        currUnitNorm === ''
-      );
-    });
-
+    const candidates = previousMap.get(normalizeTestName(currTest.test_name));
+    const matchedPrev = findCompatibleUnitMatch(currTest, candidates);
     if (!matchedPrev) {
       continue;
     }
 
-    let delta: number | null = null;
-    let percentChange: number | null = null;
-
-    if (
-      currTest.numeric_value !== null &&
-      matchedPrev.numeric_value !== null &&
-      Number.isFinite(currTest.numeric_value) &&
-      Number.isFinite(matchedPrev.numeric_value)
-    ) {
-      delta = Number((currTest.numeric_value - matchedPrev.numeric_value).toFixed(2));
-      if (Math.abs(matchedPrev.numeric_value) > 1e-6) {
-        percentChange = Number(
-          (((currTest.numeric_value - matchedPrev.numeric_value) /
-            Math.abs(matchedPrev.numeric_value)) *
-            100).toFixed(1)
-        );
-      }
-    }
-
-    const trend = classifyTrend(matchedPrev, currTest, delta);
+    const { delta, percentChange } = computeDeltaAndPercent(
+      currTest.numeric_value,
+      matchedPrev.numeric_value
+    );
 
     comparisons.push({
       test_name: currTest.test_name,
@@ -123,7 +141,7 @@ export function compareReports(
           : matchedPrev.reference_range,
       delta,
       percent_change: percentChange,
-      trend,
+      trend: classifyTrend(matchedPrev, currTest, delta),
     });
   }
 

@@ -1,20 +1,40 @@
+/**
+ * @module utils/exportUtils
+ * Pure generators for downloadable plain-text (.txt) clinician summaries,
+ * clipboard notes, and print-friendly handouts with optional PII redaction.
+ */
 import { IMMUTABLE_MEDICAL_DISCLAIMER } from '../constants/safety.ts';
 import type { ComparisonItem, ParsedHealthReport } from '../types/report.ts';
+import { redactPersonalIdentifiers } from './sanitizer.ts';
+
+export interface ExportOptions {
+  comparisons?: ComparisonItem[];
+  previousDate?: string;
+  redactPii?: boolean;
+}
 
 export function formatReportAsText(
   report: ParsedHealthReport,
-  comparisons?: ComparisonItem[],
-  previousDate?: string
+  optionsOrComparisons?: ExportOptions | ComparisonItem[],
+  legacyPreviousDate?: string
 ): string {
+  const options: ExportOptions = Array.isArray(optionsOrComparisons)
+    ? { comparisons: optionsOrComparisons, previousDate: legacyPreviousDate }
+    : (optionsOrComparisons ?? {});
+
+  const { comparisons, previousDate, redactPii = false } = options;
   const lines: string[] = [];
 
   lines.push('====================================================================');
-  lines.push('CLARITYLAB — PATIENT HEALTH REPORT SUMMARY');
+  lines.push('MEDEASY — CLARITYLAB HEALTH REPORT SUMMARY');
   lines.push('====================================================================');
   lines.push(`Report Date: ${report.report_date}`);
   lines.push(`Language: ${report.language ?? 'English'}`);
-  if (report.source_label) {
+  lines.push(`Audience Perspective: ${report.audience_mode === 'caregiver' ? 'Caregiver View' : 'Patient View'}`);
+  if (report.source_label && !redactPii) {
     lines.push(`Source: ${report.source_label}`);
+  } else if (redactPii) {
+    lines.push('Source: [REDACTED]');
   }
   lines.push('');
   lines.push('IMPORTANT MEDICAL DISCLAIMER:');
@@ -62,17 +82,18 @@ export function formatReportAsText(
     lines.push(`${index + 1}. ${question}`);
   });
   lines.push('');
-  lines.push('Generated locally in your browser session via ClarityLab.');
+  lines.push('Generated locally in your browser session via MedEasy.');
 
-  return lines.join('\n');
+  const rawText = lines.join('\n');
+  return redactPii ? redactPersonalIdentifiers(rawText) : rawText;
 }
 
 export function downloadSummaryText(
   report: ParsedHealthReport,
-  comparisons?: ComparisonItem[],
-  previousDate?: string
+  optionsOrComparisons?: ExportOptions | ComparisonItem[],
+  legacyPreviousDate?: string
 ): void {
-  const content = formatReportAsText(report, comparisons, previousDate);
+  const content = formatReportAsText(report, optionsOrComparisons, legacyPreviousDate);
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
 
@@ -83,7 +104,7 @@ export function downloadSummaryText(
 
   const anchor = document.createElement('a');
   anchor.href = url;
-  anchor.download = `ClarityLab-Report-${safeDate}.txt`;
+  anchor.download = `MedEasy-Report-${safeDate}.txt`;
   document.body.appendChild(anchor);
   anchor.click();
   document.body.removeChild(anchor);
