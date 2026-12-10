@@ -376,7 +376,7 @@ describe('File Upload Validation, Offline File Flow, Manual Controls, & Online S
     expect(screen.getByRole('alert')).toHaveTextContent(/must include both a Test Name and a Result Value/i);
   });
 
-  it('parses online /api/gemini/analyze responses and translates reports cleanly via fetch', async () => {
+  it('parses online /api/analyze-report responses and translates reports cleanly via fetch', async () => {
     const sample = getSampleCurrentReport('English', 'patient');
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
@@ -564,6 +564,124 @@ describe('DoctorQuestionsCard, ResultsTable Search/Sort, & Caregiver/Privacy Flo
       screen.getByText(/Skipped due to incompatible measurement units \(1\):/i)
     ).toBeInTheDocument();
     expect(screen.getByText(/mmol\/L vs mg\/dL/i)).toBeInTheDocument();
+  });
+
+  it('toggles Large Text / High Contrast mode and opens inline highlighted glossary definitions in explanations', () => {
+    const { container } = render(<App />);
+
+    const hcBtn = screen.getByRole('button', { name: /Large Text \/ High Contrast/i });
+    expect(hcBtn).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(hcBtn);
+    expect(hcBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(container.firstElementChild).toHaveClass('a11y-high-contrast');
+
+    const termBtns = screen.getAllByRole('button', { name: /Define medical term/i });
+    expect(termBtns.length).toBeGreaterThan(0);
+    fireEvent.click(termBtns[0]);
+    expect(termBtns[0]).toHaveAttribute('aria-expanded', 'true');
+    const closeDefBtn = screen.getByRole('button', { name: /Close definition for/i });
+    fireEvent.click(closeDefBtn);
+    expect(screen.queryByRole('button', { name: /Close definition for/i })).toBeNull();
+  });
+
+  it('covers rawTextParser, exportUtils, rangeParser, and geminiService edge branches cleanly', async () => {
+    const { extractReadableTextFromBuffer, extractReportDateFromText } = await import(
+      '../utils/rawTextParser.ts'
+    );
+    const { formatReportAsText } = await import('../utils/exportUtils.ts');
+    const { analyzeManualLabEntries, validateUploadFile } = await import(
+      '../services/geminiService.ts'
+    );
+
+    expect(extractReadableTextFromBuffer(new ArrayBuffer(0), 'text/plain')).toBe('');
+    expect(extractReadableTextFromBuffer(new Uint8Array([0xff, 0xfe, 0x00]).buffer, 'application/octet-stream')).toBe('');
+    expect(extractReadableTextFromBuffer(new TextEncoder().encode('{bad json').buffer, 'application/json')).toBe('{bad json');
+    expect(extractReportDateFromText('Unrelated lines')).toBe('Unknown');
+
+    const oversized = new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'huge.pdf', {
+      type: 'application/pdf',
+    });
+    expect(() => validateUploadFile(oversized)).toThrowError(GeminiServiceError);
+
+    const sample = { ...getSampleCurrentReport('English', 'caregiver'), audience_mode: 'caregiver' as const };
+    const exportedText = formatReportAsText(
+      sample,
+      [
+        {
+          test_name: 'Urine Ketones',
+          unit: '—',
+          previous_value: 'Negative',
+          previous_numeric: null,
+          previous_status: 'Within Range',
+          current_value: 'Trace',
+          current_numeric: null,
+          current_status: 'Borderline',
+          reference_range: 'Negative',
+          delta: null,
+          percent_change: null,
+          trend: 'Moved Out of Range',
+        },
+        {
+          test_name: 'Blasts',
+          unit: '%',
+          previous_value: '0',
+          previous_numeric: 0,
+          previous_status: 'Within Range',
+          current_value: '1.2',
+          current_numeric: 1.2,
+          current_status: 'Within Range',
+          reference_range: '0 - 2',
+          delta: 1.2,
+          percent_change: null,
+          trend: 'Increased',
+        },
+      ],
+      '2026-06-10'
+    );
+    expect(exportedText).toContain('Caregiver View');
+    expect(exportedText).toContain('Change: N/A');
+    expect(exportedText).toContain('Change: +1.2');
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          report: {
+            is_valid_medical_report: false,
+            validation_message: 'Gibberish manual entry',
+            report_date: 'Unknown',
+            concise_summary: '',
+            tests: [],
+            doctor_questions: [],
+          },
+        }),
+      })
+    );
+
+    await expect(
+      analyzeManualLabEntries(
+        [{ id: 'r1', test_name: 'Foo', result: 'Bar', unit: '', reference_range: '' }],
+        'English',
+        '2026-11-15',
+        'patient'
+      )
+    ).rejects.toThrowError(/Gibberish manual entry/i);
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ report: sample }),
+      })
+    );
+    const onlineManual = await analyzeManualLabEntries(
+      [{ id: 'r1', test_name: 'Hemoglobin', result: '14.2', unit: 'g/dL', reference_range: '13.5 - 17.5' }],
+      'English',
+      '2026-11-15',
+      'caregiver'
+    );
+    expect(onlineManual.is_valid_medical_report).toBe(true);
   });
 });
 

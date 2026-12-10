@@ -3,7 +3,7 @@
 [![Architecture](https://img.shields.io/badge/docs-ARCHITECTURE.md-1d4ed8)](./ARCHITECTURE.md)
 [![Security](https://img.shields.io/badge/docs-SECURITY.md-0f766e)](./SECURITY.md)
 [![TypeScript Strict](https://img.shields.io/badge/TypeScript-strict-2563eb)](#local-setup-lint-test-coverage--build-verification)
-[![Tests](https://img.shields.io/badge/Vitest-84%20passing-15803d)](#local-setup-lint-test-coverage--build-verification)
+[![Tests](https://img.shields.io/badge/Vitest-88%20passing-15803d)](#local-setup-lint-test-coverage--build-verification)
 
 **MedEasy — ClarityLab** is an accessible, patient- and caregiver-friendly, privacy-first medical laboratory report interpreter built with React 19, TypeScript (strict mode), Tailwind CSS v4, Express, and Google Gemini (`gemini-3.5-flash-lite`) structured JSON schema output.
 
@@ -96,15 +96,15 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Input — 4 Modes & Offline File Parsing** | Multimodal PDF/Image/TXT/CSV/JSON upload (`<= 10 MB`), Paste Raw Lab Text, Manual Test Entry w/ Quick-Fill, 3 Sample Panels & deterministic offline file/text extraction | `src/components/ReportInputSection.tsx`, `src/utils/rawTextParser.ts`, `src/data/sampleReports.ts`, `server.ts` |
 | **Summary & Audience Framing** | Patient-friendly 3–4 sentence plain-language overview + Patient View / Caregiver View perspective toggle | `src/components/Header.tsx`, `src/components/SummaryCard.tsx`, `src/services/geminiService.ts` |
-| **Results, Panels & Glossary** | Flat Table / Group by Panel organ-system toggle, `useDeferredValue` search, 3-way filter, sorting (`aria-sort`), SVG `RangeGaugeBar`, and offline 26-term Medical Glossary popovers | `src/components/ResultsTable.tsx`, `src/constants/medicalGlossary.ts`, `src/components/RangeGaugeBar.tsx` |
+| **Results, Panels & Glossary** | Flat Table / Group by Panel organ-system toggle, `useDeferredValue` search, 3-way filter, sorting (`aria-sort`), SVG `RangeGaugeBar`, inline highlighted terms, and offline 26-term Medical Glossary popovers | `src/components/ResultsTable.tsx`, `src/constants/medicalGlossary.ts`, `src/components/RangeGaugeBar.tsx` |
 | **Clinical Range & Fallback Engine** | Deterministic clinical range parser (intervals, `< X`, `> X`, comma decimals, scientific notation, 5% borderline) + tailored offline explanations & doctor questions | `src/utils/rangeParser.ts`, `src/utils/rawTextParser.ts`, `src/services/geminiService.ts` |
 | **Visit Preparation** | Categorized doctor questions (*Understanding Results*, *Follow-Up & Monitoring*, *Daily Habits*), priority checkboxes, custom notes & 1-click copy | `src/components/DoctorQuestionsCard.tsx` |
 | **Longitudinal Comparison** | `O(n)` Map-indexed side-by-side longitudinal trend comparison with unit-mismatch & zero-division guards | `src/utils/comparisonEngine.ts`, `src/components/ReportComparisonSection.tsx` |
 | **Multi-Lang & Web Speech TTS** | 6 languages (`English`, `Hindi`, `Telugu`, `Kannada`, `Tamil`, `Spanish`) + Web Speech TTS with `0.85x Slow` / `1.0x Normal` pace toggle | `src/constants/safety.ts`, `src/hooks/useSpeechSynthesis.ts`, `src/components/SummaryCard.tsx` |
 | **Fault Tolerance** | Typed React `<ErrorBoundary>` wrapping main workspace and comparison section with **Reset Session & Recover** action | `src/components/ErrorBoundary.tsx`, `src/App.tsx` |
-| **Accessibility (WCAG AA)** | `lang="en"`, `"Skip to main content"` link, named `role="region"` landmarks, `scope="col"` & `aria-sort` on headers, unique IDs & explicit form labels, >= 4.5:1 contrast | `index.html`, `src/App.tsx`, `src/components/*.tsx`, `src/__tests__/AppIntegration.test.tsx` |
-| **Security & Clinical Safety** | Strict CSP `<meta>` policy, post-generation `enforceClinicalSafetyOutput`, immutable disclaimer, non-medical rejection, XSS/injection sanitizer & PII redaction | `SECURITY.md`, `index.html`, `src/utils/clinicalSafetyFilter.ts`, `src/utils/sanitizer.ts` |
-| **Quality, Coverage & CI** | Strict TypeScript, ESLint flat config, CI workflow, **84 automated tests** and enforced V8 coverage thresholds (`lines >= 85%`, `functions >= 85%`, `branches >= 80%`, `statements >= 85%`) | `tsconfig.json`, `vitest.config.ts`, `eslint.config.js`, `.github/workflows/ci.yml`, `src/__tests__/*` |
+| **Accessibility (WCAG AA)** | `lang="en"`, `"Skip to main content"` link, **Large Text / High Contrast** toggle, named `role="region"` landmarks, `scope="col"` & `aria-sort` on headers, unique IDs & explicit form labels, >= 4.5:1 contrast | `index.html`, `src/App.tsx`, `src/components/*.tsx`, `src/__tests__/AppIntegration.test.tsx` |
+| **Security & Clinical Safety** | Strict CSP `<meta>` policy, post-generation `enforceClinicalSafetyOutput`, immutable top & bottom disclaimers, non-medical rejection, XSS/injection sanitizer & PII redaction | `SECURITY.md`, `index.html`, `src/utils/clinicalSafetyFilter.ts`, `src/utils/sanitizer.ts` |
+| **Quality, Coverage & CI** | Strict TypeScript, ESLint flat config, CI workflow, **88 automated tests** and enforced V8 coverage thresholds (`lines >= 85%`, `functions >= 85%`, `branches >= 80%`, `statements >= 85%`) | `tsconfig.json`, `vitest.config.ts`, `eslint.config.js`, `.github/workflows/ci.yml`, `src/__tests__/*` |
 
 ---
 
@@ -123,7 +123,7 @@ npm run lint
 # 4. Run TypeScript strict type-checking
 npm run typecheck
 
-# 5. Run automated Vitest suite (84 tests)
+# 5. Run automated Vitest suite (88 tests)
 npm test
 
 # 6. Run Vitest with V8 coverage enforcement (85% lines/funcs/stmts, 80% branches)

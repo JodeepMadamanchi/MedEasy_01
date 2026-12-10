@@ -21,11 +21,74 @@ import { type JSX, useDeferredValue, useMemo, useState } from 'react';
 import {
   classifyBiomarkerPanel,
   findMatchingGlossaryEntries,
+  type GlossaryEntry,
   PANEL_CATEGORY_ORDER,
+  tokenizeTextWithGlossary,
   type ClinicalPanelCategory,
 } from '../constants/medicalGlossary.ts';
 import type { BiomarkerItem, BiomarkerStatus } from '../types/report.ts';
 import { RangeGaugeBar } from './RangeGaugeBar.tsx';
+
+function ExplanationWithGlossary({
+  explanation,
+}: {
+  explanation: string;
+}): JSX.Element {
+  const [activeEntry, setActiveEntry] = useState<GlossaryEntry | null>(null);
+  const segments = useMemo(() => tokenizeTextWithGlossary(explanation), [explanation]);
+
+  return (
+    <div className="space-y-2">
+      <p>
+        {segments.map((segment, index) => {
+          const entry = segment.entry;
+          if (!entry) {
+            return <span key={`${index}-plain`}>{segment.text}</span>;
+          }
+          const isSelected = activeEntry?.term === entry.term;
+          return (
+            <button
+              key={`${index}-${entry.term}`}
+              type="button"
+              aria-expanded={isSelected}
+              aria-label={`Define medical term ${entry.term}`}
+              onClick={() =>
+                setActiveEntry((prev) => (prev?.term === entry.term ? null : entry))
+              }
+              className="inline rounded border-b border-dotted border-blue-600 bg-blue-50/70 px-1 py-0.5 font-medium text-blue-800 transition-colors hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            >
+              {segment.text}
+            </button>
+          );
+        })}
+      </p>
+      {activeEntry && (
+        <div
+          role="note"
+          aria-label={`Definition for ${activeEntry.term}`}
+          className="no-print rounded-lg border border-blue-200 bg-blue-50/90 p-2.5 text-xs text-slate-800 shadow-xs"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-blue-950">
+              {activeEntry.term} — {activeEntry.fullName}
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveEntry(null)}
+              aria-label={`Close definition for ${activeEntry.term}`}
+              className="rounded p-0.5 text-blue-800 hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700"
+            >
+              <X className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </div>
+          <p className="mt-1 leading-relaxed text-slate-700">
+            {activeEntry.plainDescription}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
 
 type FilterMode = 'all' | 'out_of_range' | 'within_range';
 type SortMode = 'default' | 'status' | 'name_asc';
@@ -248,7 +311,7 @@ function BiomarkerDesktopTable({
                   <StatusBadge status={item.status} />
                 </td>
                 <td className="max-w-md px-6 py-4 align-top text-sm leading-relaxed text-slate-700">
-                  {item.plain_explanation}
+                  <ExplanationWithGlossary explanation={item.plain_explanation} />
                 </td>
               </tr>
             );
@@ -329,7 +392,9 @@ function BiomarkerMobileCards({
               testName={item.test_name}
             />
 
-            <p className="text-xs leading-relaxed text-slate-700">{item.plain_explanation}</p>
+            <div className="text-xs leading-relaxed text-slate-700">
+              <ExplanationWithGlossary explanation={item.plain_explanation} />
+            </div>
           </article>
         );
       })}

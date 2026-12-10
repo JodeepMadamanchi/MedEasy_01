@@ -4,7 +4,7 @@
  * Patient/Caregiver audience toggle, 6-language selector, privacy modal trigger,
  * and prominent one-click session data deletion button.
  */
-import { Globe, Lock, ShieldAlert, Trash2, User, Users } from 'lucide-react';
+import { Eye, Globe, Lock, ShieldAlert, Trash2, User, Users } from 'lucide-react';
 import type { JSX } from 'react';
 import { SUPPORTED_LANGUAGES } from '../constants/safety.ts';
 import type { AudienceMode, SupportedLanguage } from '../types/report.ts';
@@ -14,6 +14,8 @@ interface HeaderProps {
   onLanguageChange: (language: SupportedLanguage) => void;
   audienceMode: AudienceMode;
   onAudienceModeChange: (mode: AudienceMode) => void;
+  highContrastMode: boolean;
+  onToggleHighContrastMode: () => void;
   onOpenPrivacyModal: () => void;
   onClearAllData: () => void;
   hasActiveData: boolean;
@@ -25,6 +27,8 @@ export function Header({
   onLanguageChange,
   audienceMode,
   onAudienceModeChange,
+  highContrastMode,
+  onToggleHighContrastMode,
   onOpenPrivacyModal,
   onClearAllData,
   hasActiveData,
@@ -118,6 +122,21 @@ export function Header({
               ))}
             </select>
           </div>
+
+          <button
+            type="button"
+            aria-pressed={highContrastMode}
+            onClick={onToggleHighContrastMode}
+            className={`inline-flex h-10 items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 whitespace-nowrap shrink-0 ${
+              highContrastMode
+                ? 'border-slate-900 bg-slate-900 text-white hover:bg-slate-800'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+            }`}
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden md:inline">Large Text / High Contrast</span>
+            <span className="md:hidden">High Contrast</span>
+          </button>
 
           <button
             type="button"

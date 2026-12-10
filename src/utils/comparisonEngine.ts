@@ -104,20 +104,42 @@ function computeDeltaAndPercent(
   return { delta, percentChange };
 }
 
+export interface SkippedUnitMismatch {
+  test_name: string;
+  current_unit: string;
+  previous_unit: string;
+}
+
+export interface ReportComparisonAnalysis {
+  comparisons: ComparisonItem[];
+  skippedMismatches: SkippedUnitMismatch[];
+}
+
 /**
- * Matches biomarkers across two dated health reports by normalized name and compatible unit.
+ * Matches biomarkers across two dated health reports by normalized name and compatible unit,
+ * returning both matched comparisons and any same-name biomarkers skipped due to unit mismatch.
  */
-export function compareReports(
+export function analyzeReportComparison(
   current: ParsedHealthReport,
   previous: ParsedHealthReport
-): ComparisonItem[] {
+): ReportComparisonAnalysis {
   const previousMap = indexPreviousTestsByName(previous.tests);
   const comparisons: ComparisonItem[] = [];
+  const skippedMismatches: SkippedUnitMismatch[] = [];
 
   for (const currTest of current.tests) {
     const candidates = previousMap.get(normalizeTestName(currTest.test_name));
+    if (!candidates || candidates.length === 0) {
+      continue;
+    }
+
     const matchedPrev = findCompatibleUnitMatch(currTest, candidates);
     if (!matchedPrev) {
+      skippedMismatches.push({
+        test_name: currTest.test_name,
+        current_unit: currTest.unit,
+        previous_unit: candidates[0].unit,
+      });
       continue;
     }
 
@@ -145,5 +167,15 @@ export function compareReports(
     });
   }
 
-  return comparisons;
+  return { comparisons, skippedMismatches };
+}
+
+/**
+ * Matches biomarkers across two dated health reports by normalized name and compatible unit.
+ */
+export function compareReports(
+  current: ParsedHealthReport,
+  previous: ParsedHealthReport
+): ComparisonItem[] {
+  return analyzeReportComparison(current, previous).comparisons;
 }

@@ -322,3 +322,54 @@ export function classifyBiomarkerPanel(testName: string): ClinicalPanelCategory 
 
   return 'General Biomarkers';
 }
+
+export interface GlossaryTextSegment {
+  text: string;
+  entry?: GlossaryEntry;
+}
+
+const SORTED_GLOSSARY_BY_LENGTH: readonly GlossaryEntry[] = [...MEDICAL_GLOSSARY].sort(
+  (a, b) => b.term.length - a.term.length
+);
+
+const GLOSSARY_MAP_LOWER = new Map<string, GlossaryEntry>(
+  MEDICAL_GLOSSARY.map((entry) => [entry.term.toLowerCase(), entry])
+);
+
+const HIGHLIGHT_PATTERN = new RegExp(
+  `(?<![A-Za-z0-9/])(${SORTED_GLOSSARY_BY_LENGTH.map((e) => escapeRegExp(e.term)).join('|')})(?![A-Za-z0-9/])`,
+  'gi'
+);
+
+/**
+ * Splits plain-language explanation text into plain and glossary-matched segments
+ * so medical abbreviations and units can be highlighted with interactive definitions.
+ */
+export function tokenizeTextWithGlossary(text: string): GlossaryTextSegment[] {
+  if (!text) {
+    return [];
+  }
+
+  const segments: GlossaryTextSegment[] = [];
+  let lastIndex = 0;
+  HIGHLIGHT_PATTERN.lastIndex = 0;
+  let match: RegExpExecArray | null = HIGHLIGHT_PATTERN.exec(text);
+
+  while (match !== null) {
+    if (match.index > lastIndex) {
+      segments.push({ text: text.slice(lastIndex, match.index) });
+    }
+    const matchedText = match[0];
+    const entry = GLOSSARY_MAP_LOWER.get(matchedText.toLowerCase());
+    segments.push(entry ? { text: matchedText, entry } : { text: matchedText });
+    lastIndex = match.index + matchedText.length;
+    match = HIGHLIGHT_PATTERN.exec(text);
+  }
+
+  if (lastIndex < text.length) {
+    segments.push({ text: text.slice(lastIndex) });
+  }
+
+  return segments.length > 0 ? segments : [{ text }];
+}
+

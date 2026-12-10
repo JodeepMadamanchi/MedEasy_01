@@ -4,12 +4,13 @@
  * Audience Mode (Patient/Caregiver), multilingual translation, longitudinal
  * comparison, TTS with speed toggle, clinician export with PII redaction, and session wipe.
  */
-import { CheckCircle2, FileSearch, Sparkles } from 'lucide-react';
+import { CheckCircle2, FileSearch, ShieldAlert, Sparkles } from 'lucide-react';
 import { type JSX, useCallback, useMemo, useState } from 'react';
 import { DoctorQuestionsCard } from './components/DoctorQuestionsCard.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { ExportAndPrivacyPanel } from './components/ExportAndPrivacyPanel.tsx';
 import { Header } from './components/Header.tsx';
+import { IMMUTABLE_MEDICAL_DISCLAIMER } from './constants/safety.ts';
 import { PrivacyControlModal } from './components/PrivacyControlModal.tsx';
 import { ReportComparisonSection } from './components/ReportComparisonSection.tsx';
 import { ReportInputSection } from './components/ReportInputSection.tsx';
@@ -42,6 +43,7 @@ import { downloadSummaryText, triggerPrintHandout } from './utils/exportUtils.ts
 export default function App(): JSX.Element {
   const [language, setLanguage] = useState<SupportedLanguage>('English');
   const [audienceMode, setAudienceMode] = useState<AudienceMode>('patient');
+  const [highContrastMode, setHighContrastMode] = useState<boolean>(false);
   const [redactPii, setRedactPii] = useState<boolean>(false);
 
   const [currentReport, setCurrentReport] = useState<ParsedHealthReport | null>(() =>
@@ -395,7 +397,11 @@ export default function App(): JSX.Element {
   const hasActiveData = Boolean(currentReport || previousReport || errorMessage);
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F4F7FB] text-slate-900">
+    <div
+      className={`flex min-h-screen flex-col bg-[#F4F7FB] text-slate-900 ${
+        highContrastMode ? 'a11y-high-contrast' : ''
+      }`}
+    >
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-blue-700 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg focus:outline-none"
@@ -408,6 +414,8 @@ export default function App(): JSX.Element {
         onLanguageChange={(lang) => void handleLanguageChange(lang)}
         audienceMode={audienceMode}
         onAudienceModeChange={handleAudienceModeChange}
+        highContrastMode={highContrastMode}
+        onToggleHighContrastMode={() => setHighContrastMode((prev) => !prev)}
         onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
         onClearAllData={handleClearAllData}
         hasActiveData={hasActiveData}
@@ -558,6 +566,14 @@ export default function App(): JSX.Element {
               onOpenPrivacyModal={() => setIsPrivacyModalOpen(true)}
               onClearAllData={handleClearAllData}
             />
+
+            <aside
+              aria-label="Bottom clinical safety disclaimer"
+              className="print-flat flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs leading-relaxed text-amber-950"
+            >
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" aria-hidden="true" />
+              <p>{IMMUTABLE_MEDICAL_DISCLAIMER}</p>
+            </aside>
           </div>
         )}
         </main>

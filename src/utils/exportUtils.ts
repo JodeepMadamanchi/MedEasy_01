@@ -13,16 +13,65 @@ export interface ExportOptions {
   redactPii?: boolean;
 }
 
+function resolveExportOptions(
+  optionsOrComparisons?: ExportOptions | ComparisonItem[],
+  legacyPreviousDate?: string
+): ExportOptions {
+  if (Array.isArray(optionsOrComparisons)) {
+    return { comparisons: optionsOrComparisons, previousDate: legacyPreviousDate };
+  }
+  return optionsOrComparisons ?? {};
+}
+
+function formatSourceLine(sourceLabel: string | undefined, redactPii: boolean): string | null {
+  if (redactPii) {
+    return 'Source: [REDACTED]';
+  }
+  return sourceLabel ? `Source: ${sourceLabel}` : null;
+}
+
+function formatComparisonDelta(item: ComparisonItem): string {
+  if (item.delta === null) {
+    return 'N/A';
+  }
+  const sign = item.delta > 0 ? '+' : '';
+  if (item.percent_change === null) {
+    return `${sign}${item.delta}`;
+  }
+  const pctSign = item.percent_change > 0 ? '+' : '';
+  return `${sign}${item.delta} (${pctSign}${item.percent_change}%)`;
+}
+
+function appendComparisonLines(
+  lines: string[],
+  comparisons: ComparisonItem[] | undefined,
+  previousDate: string | undefined,
+  reportDate: string
+): void {
+  if (!comparisons || comparisons.length === 0) {
+    return;
+  }
+  lines.push('--------------------------------------------------------------------');
+  lines.push(`REPORT COMPARISON (${previousDate ?? 'Previous'} -> ${reportDate})`);
+  lines.push('--------------------------------------------------------------------');
+  for (const item of comparisons) {
+    const deltaStr = formatComparisonDelta(item);
+    lines.push(
+      `• ${item.test_name} (${item.unit}): ${item.previous_value} -> ${item.current_value} | Change: ${deltaStr} | Trend: ${item.trend}`
+    );
+  }
+  lines.push('');
+}
+
 export function formatReportAsText(
   report: ParsedHealthReport,
   optionsOrComparisons?: ExportOptions | ComparisonItem[],
   legacyPreviousDate?: string
 ): string {
-  const options: ExportOptions = Array.isArray(optionsOrComparisons)
-    ? { comparisons: optionsOrComparisons, previousDate: legacyPreviousDate }
-    : (optionsOrComparisons ?? {});
-
-  const { comparisons, previousDate, redactPii = false } = options;
+  const { comparisons, previousDate, redactPii = false } = resolveExportOptions(
+    optionsOrComparisons,
+    legacyPreviousDate
+  );
   const lines: string[] = [];
 
   lines.push('====================================================================');
@@ -30,11 +79,12 @@ export function formatReportAsText(
   lines.push('====================================================================');
   lines.push(`Report Date: ${report.report_date}`);
   lines.push(`Language: ${report.language ?? 'English'}`);
-  lines.push(`Audience Perspective: ${report.audience_mode === 'caregiver' ? 'Caregiver View' : 'Patient View'}`);
-  if (report.source_label && !redactPii) {
-    lines.push(`Source: ${report.source_label}`);
-  } else if (redactPii) {
-    lines.push('Source: [REDACTED]');
+  lines.push(
+    `Audience Perspective: ${report.audience_mode === 'caregiver' ? 'Caregiver View' : 'Patient View'}`
+  );
+  const sourceLine = formatSourceLine(report.source_label, redactPii);
+  if (sourceLine) {
+    lines.push(sourceLine);
   }
   lines.push('');
   lines.push('IMPORTANT MEDICAL DISCLAIMER:');
@@ -50,30 +100,15 @@ export function formatReportAsText(
   lines.push('--------------------------------------------------------------------');
 
   for (const test of report.tests) {
+    const unitSuffix = test.unit !== '—' ? test.unit : '';
     lines.push(
-      `• ${test.test_name}: ${test.result} ${test.unit !== '—' ? test.unit : ''} [Status: ${test.status}] (Ref: ${test.reference_range})`
+      `• ${test.test_name}: ${test.result} ${unitSuffix} [Status: ${test.status}] (Ref: ${test.reference_range})`
     );
     lines.push(`  Explanation: ${test.plain_explanation}`);
     lines.push('');
   }
 
-  if (comparisons && comparisons.length > 0) {
-    lines.push('--------------------------------------------------------------------');
-    lines.push(
-      `REPORT COMPARISON (${previousDate ?? 'Previous'} -> ${report.report_date})`
-    );
-    lines.push('--------------------------------------------------------------------');
-    for (const item of comparisons) {
-      const deltaStr =
-        item.delta !== null
-          ? `${item.delta > 0 ? '+' : ''}${item.delta}${item.percent_change !== null ? ` (${item.percent_change > 0 ? '+' : ''}${item.percent_change}%)` : ''}`
-          : 'N/A';
-      lines.push(
-        `• ${item.test_name} (${item.unit}): ${item.previous_value} -> ${item.current_value} | Change: ${deltaStr} | Trend: ${item.trend}`
-      );
-    }
-    lines.push('');
-  }
+  appendComparisonLines(lines, comparisons, previousDate, report.report_date);
 
   lines.push('--------------------------------------------------------------------');
   lines.push('QUESTIONS TO ASK YOUR HEALTHCARE PROFESSIONAL');

@@ -19,7 +19,7 @@ flowchart TB
     end
 
     subgraph Engine["Hybrid Analysis & Fallback Engine (src/services/geminiService.ts)"]
-        Proxy["POST /api/gemini/analyze\n(Express server.ts -> gemini-3.5-flash-lite)"]
+        Proxy["POST /api/analyze-report\n(Express server.ts -> gemini-3.5-flash-lite)"]
         OfflineText["Offline Buffer & Raw Text Parser\n(src/utils/rawTextParser.ts)"]
         RangeMath["Deterministic Clinical Range Math\n(src/utils/rangeParser.ts + medicalGlossary.ts)"]
     end
@@ -80,7 +80,7 @@ To keep testing deterministic and avoid circular dependencies, modules follow a 
 2. **`src/constants/*`** — Immutable safety notices (`safety.ts`) and clinical glossary/panel metadata (`medicalGlossary.ts`). Imports only `src/types/*`.
 3. **`src/utils/*`** — Pure functions (`sanitizer.ts`, `rangeParser.ts`, `rawTextParser.ts`, `clinicalSafetyFilter.ts`, `comparisonEngine.ts`, `exportUtils.ts`). May import from `types/*` and `constants/*`, never from `components/*`, `hooks/*`, or `services/*`.
 4. **`src/data/*`** — Pre-computed multilingual sample reports (`sampleReports.ts`). Imports only `types/*`.
-5. **`src/services/*`** — Network calls to `/api/gemini/analyze`, runtime normalization, and deterministic fallbacks (`geminiService.ts`). Imports `types/*`, `constants/*`, `data/*`, and `utils/*`.
+5. **`src/services/*`** — Network calls to `/api/analyze-report`, runtime normalization, and deterministic fallbacks (`geminiService.ts`). Imports `types/*`, `constants/*`, `data/*`, and `utils/*`.
 6. **`src/hooks/*` & `src/components/*`** — React presentation and interaction (`ErrorBoundary.tsx`, `useDeferredValue` search in `ResultsTable.tsx`, `useSpeechSynthesis.ts`). Never call `GoogleGenAI` directly.
 7. **`src/App.tsx`** — Top-level state orchestration wrapped in resilient `<ErrorBoundary>` regions.
 

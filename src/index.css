@@ -26,6 +26,40 @@
   }
 }
 
+.a11y-high-contrast {
+  background-color: #ffffff !important;
+  color: #020617 !important;
+  font-size: 1.0625rem;
+}
+
+.a11y-high-contrast section,
+.a11y-high-contrast header,
+.a11y-high-contrast footer,
+.a11y-high-contrast table,
+.a11y-high-contrast input,
+.a11y-high-contrast select,
+.a11y-high-contrast textarea {
+  border-color: #475569 !important;
+}
+
+.a11y-high-contrast p,
+.a11y-high-contrast td,
+.a11y-high-contrast th,
+.a11y-high-contrast label,
+.a11y-high-contrast li {
+  color: #0f172a;
+}
+
+.a11y-high-contrast .text-xs {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+.a11y-high-contrast .text-sm {
+  font-size: 1rem;
+  line-height: 1.55;
+}
+
 @media print {
   body {
     background: #ffffff !important;
